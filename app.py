@@ -14,7 +14,7 @@ import streamlit as st
 
 APP_TITLE = "STIN OPERATING SYSTEM"
 DB_PATH = Path("stin_crm.db")
-ADMIN_PASSWORD = "stin2026"
+ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", "stin2026")
 
 SERVICES = [
     "Analyse de données",
@@ -2789,18 +2789,29 @@ def main():
     init_db()
 
     public_mode = st.query_params.get("public", "0") == "1"
-    client_token = st.query_params.get("client", "")
+    admin_mode = st.query_params.get("admin", "0") == "1"
+    client_id = st.query_params.get("client", "")
 
-    if public_mode:
-        page_formulaire_public()
+    # =========================================
+    # MODE PORTAIL CLIENT
+    # =========================================
+    if client_id:
+        page_portail_client(client_id)
         return
 
-    if client_token:
-        page_portail_client(client_token)
+    # =========================================
+    # MODE ADMIN SÉCURISÉ
+    # =========================================
+    if admin_mode:
+        if check_admin_access():
+            admin_app()
         return
 
-    if check_admin_access():
-        admin_app()
+    # =========================================
+    # MODE FORMULAIRE PUBLIC PAR DÉFAUT
+    # =========================================
+    page_formulaire_public()
+    return
 
 
 if __name__ == "__main__":
