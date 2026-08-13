@@ -1,5 +1,6 @@
 import sqlite3
 import urllib.parse
+import urllib.request
 import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -14,7 +15,14 @@ import streamlit as st
 
 APP_TITLE = "STIN OPERATING SYSTEM"
 DB_PATH = Path("stin_crm.db")
-ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", "stin2026")
+try:
+    ADMIN_PASSWORD = st.secrets["ADMIN_PASSWORD"]
+    TELEGRAM_BOT_TOKEN = st.secrets["TELEGRAM_BOT_TOKEN"]
+    TELEGRAM_CHAT_ID = str(st.secrets["TELEGRAM_CHAT_ID"])
+except Exception:
+    ADMIN_PASSWORD = ""
+    TELEGRAM_BOT_TOKEN = ""
+    TELEGRAM_CHAT_ID = ""
 
 SERVICES = [
     "Analyse de données",
@@ -1042,6 +1050,7 @@ def check_admin_access():
     return False
 
 
+# ================
 # ======================================================
 # PAGE FORMULAIRE PUBLIC
 # ======================================================
@@ -1054,8 +1063,10 @@ def page_formulaire_public():
         <div class="hero">
             <h1>STIN CONSULT</h1>
             <p>
-                Analyse de données, rapports, accompagnement projet, formation et conseil.
-                Décrivez votre besoin en quelques minutes : nous vous recontactons avec une réponse structurée.
+                Analyse de données, rapports, accompagnement projet,
+                formation et conseil.
+                Décrivez votre besoin en quelques minutes :
+                nous vous recontactons avec une réponse structurée.
             </p>
         </div>
         """,
@@ -1063,9 +1074,14 @@ def page_formulaire_public():
     )
 
     st.markdown("### Demande d’accompagnement")
-    st.caption("Merci de renseigner les informations nécessaires pour mieux comprendre votre profil, votre domaine et votre besoin.")
+
+    st.caption(
+        "Merci de renseigner les informations nécessaires pour mieux "
+        "comprendre votre profil, votre domaine et votre besoin."
+    )
 
     with st.form("formulaire_client"):
+
         st.subheader("1. Informations personnelles")
 
         col1, col2 = st.columns(2)
@@ -1075,61 +1091,114 @@ def page_formulaire_public():
             email = st.text_input("Email")
 
         with col2:
-            pays = st.selectbox("Pays *", list(PAYS_INDICATIFS.keys()))
-            whatsapp = st.text_input("WhatsApp *", placeholder="Numéro sans indicatif")
+            pays = st.selectbox(
+                "Pays *",
+                list(PAYS_INDICATIFS.keys())
+            )
+
+            whatsapp = st.text_input(
+                "WhatsApp *",
+                placeholder="Numéro sans indicatif"
+            )
 
         st.subheader("2. Profil et contexte")
 
         col3, col4, col5 = st.columns(3)
 
         with col3:
-            profil_client = st.selectbox("Votre profil", PROFILS_CLIENT)
+            profil_client = st.selectbox(
+                "Votre profil",
+                PROFILS_CLIENT
+            )
 
         with col4:
-            domaine_client = st.selectbox("Votre domaine", DOMAINES_CLIENT)
+            domaine_client = st.selectbox(
+                "Votre domaine",
+                DOMAINES_CLIENT
+            )
 
         with col5:
-            organisme = st.text_input("Organisme / Université / Entreprise")
+            organisme = st.text_input(
+                "Organisme / Université / Entreprise"
+            )
 
         st.subheader("3. Besoin demandé")
 
         col6, col7 = st.columns(2)
 
         with col6:
-            service = st.selectbox("Service souhaité", SERVICES)
+            service = st.selectbox(
+                "Service souhaité",
+                SERVICES
+            )
 
         with col7:
-            urgence = st.selectbox("Niveau d’urgence", URGENCES)
+            urgence = st.selectbox(
+                "Niveau d’urgence",
+                URGENCES
+            )
 
         besoin = st.text_area(
             "Expliquez votre besoin *",
             height=160,
             placeholder=(
-                "Exemple : J’ai un fichier Excel à nettoyer, analyser et transformer "
-                "en tableau de bord avec graphiques et recommandations."
+                "Exemple : J’ai un fichier Excel à nettoyer, "
+                "analyser et transformer en tableau de bord "
+                "avec graphiques et recommandations."
             )
         )
 
         notes = st.text_area(
             "Informations complémentaires",
             height=90,
-            placeholder="Deadline souhaitée, format attendu, budget indicatif, contraintes particulières..."
+            placeholder=(
+                "Deadline souhaitée, format attendu, budget indicatif, "
+                "contraintes particulières..."
+            )
         )
 
-        submitted = st.form_submit_button("Envoyer ma demande")
+        submitted = st.form_submit_button(
+            "Envoyer ma demande"
+        )
 
     if submitted:
-        if not client_nom.strip() or not whatsapp.strip() or not besoin.strip():
-            st.error("Merci de remplir le nom, WhatsApp et le besoin.")
+
+        # ----------------------------------------------
+        # Vérification des champs obligatoires
+        # ----------------------------------------------
+
+        if (
+            not client_nom.strip()
+            or not whatsapp.strip()
+            or not besoin.strip()
+        ):
+            st.error(
+                "Merci de remplir le nom, WhatsApp et le besoin."
+            )
             return
+
+        # ----------------------------------------------
+        # Enregistrement SQLite
+        # ----------------------------------------------
 
         execute_query(
             """
             INSERT INTO demandes (
-                date_creation, client_nom, pays, whatsapp, email,
-                profil_client, domaine_client, organisme,
-                service, besoin, urgence, statut, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                date_creation,
+                client_nom,
+                pays,
+                whatsapp,
+                email,
+                profil_client,
+                domaine_client,
+                organisme,
+                service,
+                besoin,
+                urgence,
+                statut,
+                notes
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 datetime.now().isoformat(timespec="seconds"),
@@ -1148,19 +1217,99 @@ def page_formulaire_public():
             ],
         )
 
-        st.success("Votre demande a bien été envoyée. STIN CONSULT vous contactera prochainement.")
+        # ----------------------------------------------
+        # Notification Telegram
+        # ----------------------------------------------
+
+        try:
+            if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
+
+                indicatif = PAYS_INDICATIFS.get(pays, "")
+
+                numero = nettoyer_numero(whatsapp)
+
+                if indicatif and numero and not numero.startswith(indicatif):
+                    numero = indicatif + numero
+
+                whatsapp_affiche = (
+                    f"+{numero}" if numero else "Non renseigné"
+                )
+
+                message_telegram = (
+                    "🔔 NOUVELLE DEMANDE — STIN CONSULT\n\n"
+
+                    f"👤 Client : {client_nom.strip()}\n"
+                    f"🌍 Pays : {pays}\n"
+                    f"📱 WhatsApp : {whatsapp_affiche}\n"
+                    f"📧 Email : {email.strip() or 'Non renseigné'}\n"
+                    f"🏢 Organisme : "
+                    f"{organisme.strip() or 'Non renseigné'}\n\n"
+
+                    f"👤 Profil : {profil_client}\n"
+                    f"📚 Domaine : {domaine_client}\n"
+                    f"🛠 Service : {service}\n"
+                    f"⚡ Urgence : {urgence}\n\n"
+
+                    "📝 BESOIN :\n"
+                    f"{besoin.strip()}\n\n"
+
+                    "ℹ️ INFORMATIONS COMPLÉMENTAIRES :\n"
+                    f"{notes.strip() or 'Aucune'}"
+                )
+
+                telegram_url = (
+                    "https://api.telegram.org/"
+                    f"bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+                )
+
+                telegram_data = urllib.parse.urlencode(
+                    {
+                        "chat_id": TELEGRAM_CHAT_ID,
+                        "text": message_telegram,
+                    }
+                ).encode("utf-8")
+
+                telegram_request = urllib.request.Request(
+                    telegram_url,
+                    data=telegram_data,
+                    method="POST",
+                )
+
+                with urllib.request.urlopen(
+                    telegram_request,
+                    timeout=10
+                ) as telegram_response:
+                    telegram_response.read()
+
+        except Exception as telegram_error:
+            print(
+                "Erreur notification Telegram :",
+                telegram_error
+            )
+
+        # ----------------------------------------------
+        # Confirmation pour le client
+        # ----------------------------------------------
+
+        st.success(
+            "Votre demande a bien été envoyée. "
+            "STIN CONSULT vous contactera prochainement."
+        )
 
     st.divider()
 
     st.markdown(
         """
         <div class="alert-blue">
-        Pourquoi ces informations ? Elles permettent de proposer une réponse adaptée à votre profil,
-        votre domaine, votre délai et votre niveau de complexité.
+        Pourquoi ces informations ? Elles permettent de proposer
+        une réponse adaptée à votre profil, votre domaine,
+        votre délai et votre niveau de complexité.
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+
 
 
 # ======================================================
