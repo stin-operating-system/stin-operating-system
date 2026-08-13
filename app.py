@@ -1669,7 +1669,7 @@ def page_demandes():
     st.caption("Demandes reçues, discussion client, historique.")
 
     st.subheader("Lien formulaire client")
-    st.code("http://localhost:8501/?public=1")
+    st.code("https://stin-operating-system-jzvusr7wbbsq78akcx24xw.streamlit.app/?public=1")
 
     st.divider()
 
